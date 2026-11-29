@@ -74,7 +74,7 @@
       document.querySelector('.spin').style.display = 'none';
       return;
     }
-    if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(function () {});
+    if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).then(function (r) { r.update(); }).catch(function () {});
 
     // iPhone / iPad: Safari blocks Google sign-in inside another site, so open the app directly.
     // From the home-screen icon it still opens full screen with the Raahe icon.

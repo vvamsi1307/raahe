@@ -1,12 +1,15 @@
-// Keeps the Raahe start screen, icon and name available even with a weak connection.
+// Keeps the Raahe start screen, icon and name available with a weak / no connection.
+// Always tries the NEWEST file from GitHub first (so a changed config.js is picked up at once),
+// and only falls back to the saved copy when the phone is offline.
 // (The app data itself always comes live from Google.)
-var CACHE = 'raahe-shell-v2';
-// paths are relative, so this works at https://<user>.github.io/<repo>/ too
+var CACHE = 'raahe-shell-v3';
 var FILES = ['./', 'index.html', 'config.js', 'offline.html', 'manifest.webmanifest',
   'icons/icon-192.png', 'icons/icon-512.png', 'icons/apple-touch-icon.png', 'icons/favicon-48.png'];
 
 self.addEventListener('install', function (e) {
-  e.waitUntil(caches.open(CACHE).then(function (c) { return c.addAll(FILES); }).then(function () { return self.skipWaiting(); }));
+  e.waitUntil(caches.open(CACHE).then(function (c) {
+    return Promise.all(FILES.map(function (f) { return fetch(f, { cache: 'no-store' }).then(function (r) { if (r.ok) return c.put(f, r); }).catch(function () {}); }));
+  }).then(function () { return self.skipWaiting(); }));
 });
 self.addEventListener('activate', function (e) {
   e.waitUntil(caches.keys().then(function (keys) {
@@ -16,14 +19,14 @@ self.addEventListener('activate', function (e) {
 self.addEventListener('fetch', function (e) {
   var req = e.request;
   if (req.method !== 'GET' || new URL(req.url).origin !== self.location.origin) return; // Google requests go straight to the network
-  if (req.mode === 'navigate') {
-    // newest page when online, cached / offline page when not
-    e.respondWith(fetch(req).then(function (r) {
-      var copy = r.clone(); caches.open(CACHE).then(function (c) { c.put('index.html', copy); }); return r;
-    }).catch(function () { return caches.match('index.html').then(function (r) { return r || caches.match('offline.html'); }); }));
-    return;
-  }
-  e.respondWith(caches.match(req).then(function (r) {
-    return r || fetch(req).then(function (res) { var copy = res.clone(); caches.open(CACHE).then(function (c) { c.put(req, copy); }); return res; });
-  }));
+  e.respondWith(
+    fetch(req, { cache: 'no-store' }).then(function (res) {
+      if (res && res.ok) { var copy = res.clone(); caches.open(CACHE).then(function (c) { c.put(req, copy); }); }
+      return res;
+    }).catch(function () {
+      return caches.match(req, { ignoreSearch: true }).then(function (r) {
+        return r || (req.mode === 'navigate' ? caches.match('index.html').then(function (x) { return x || caches.match('offline.html'); }) : undefined);
+      });
+    })
+  );
 });
