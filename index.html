@@ -76,15 +76,27 @@
     }
     if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).then(function (r) { r.update(); }).catch(function () {});
 
-    // iPhone / iPad: Safari blocks Google sign-in inside another site, so open the app directly.
-    // From the home-screen icon it still opens full screen with the Raahe icon.
-    if (isIOS) {
-      document.getElementById('splashMsg').textContent = 'Opening Raahe…';
-      setTimeout(function () { location.replace(URL_); }, 250);
-      return;
-    }
+    var off = document.getElementById('offline');
+    function net() { off.style.display = navigator.onLine ? 'none' : 'block'; }
+    window.addEventListener('offline', net); net();
+    if (!navigator.onLine) { splash.classList.add('gone'); help.classList.add('show'); return; }
 
-    // Android app / desktop: show the app full screen inside this page
+    // remember what works on this phone ('frame' = full screen inside, 'direct' = open the app page itself)
+    function getMode() { try { return localStorage.getItem('raahe-mode') || ''; } catch (e) { return ''; } }
+    function setMode(m) { try { localStorage.setItem('raahe-mode', m); } catch (e) { } }
+    function openDirect(why) {
+      document.getElementById('splashMsg').textContent = 'Opening Raahe…';
+      if (why) setMode('direct');
+      location.replace(URL_);          // Google sign-in always works this way
+    }
+    var force = /[?&]direct=1/.test(location.search), tryFrame = /[?&]frame=1/.test(location.search);
+    if (tryFrame) setMode('');
+
+    // iPhone / iPad: Safari blocks Google sign-in inside another site -> always open directly
+    // (from the home-screen icon it still opens with the Raahe icon)
+    if (isIOS || force || getMode() === 'direct') { setTimeout(function () { openDirect(false); }, 200); return; }
+
+    // Android app / desktop: try to show the app full screen inside this page
     var f = document.createElement('iframe');
     f.id = 'app';
     f.title = 'Raahe by Ekam';
@@ -94,16 +106,13 @@
 
     window.addEventListener('message', function (e) {
       if (!e.data || !e.data.raahe) return;      // only our app sends {raahe: ...}
-      opened = true; clearTimeout(timer);
+      opened = true; clearTimeout(timer); setMode('frame');
       splash.classList.add('gone'); help.classList.remove('show');
     });
-    // the app normally answers within a few seconds; if not, offer help (the app may still be loading)
-    timer = setTimeout(function () { if (!opened) { splash.classList.add('gone'); help.classList.add('show'); } }, 15000);
-
-    var off = document.getElementById('offline');
-    function net() { off.style.display = navigator.onLine ? 'none' : 'block'; }
+    // The app answers within a few seconds when it can open inside. If it does not (sign-in blocked,
+    // several Google accounts, or the script not yet updated) -> open it directly instead. No dead screen.
+    timer = setTimeout(function () { if (!opened) openDirect(true); }, getMode() === 'frame' ? 20000 : 9000);
     window.addEventListener('online', function () { net(); if (!opened) location.reload(); });
-    window.addEventListener('offline', net); net();
   })();
   </script>
 </body>
