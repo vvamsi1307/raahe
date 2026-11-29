@@ -1,0 +1,110 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Raahe by Ekam</title>
+  <meta name="description" content="Raahe by Ekam - site work, bills, wages and money tracker for the investors.">
+  <meta name="theme-color" content="#7A1F24">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" type="image/png" href="icons/favicon-48.png">
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="Raahe">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <style>
+    :root { --burg: #7A1F24; --deep: #541218; --cream: #F6F1EA; --gold: #C9A227; --ink: #1F1B18; --muted: #6B625A; }
+    * { box-sizing: border-box; }
+    html, body { margin: 0; height: 100%; background: var(--cream); font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; color: var(--ink); overflow: hidden; }
+    #app { position: fixed; inset: 0; width: 100%; height: 100%; border: 0; background: var(--cream); }
+    #splash { position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 18px;
+      background: linear-gradient(180deg, var(--burg), var(--deep)); color: var(--cream); z-index: 5; transition: opacity .35s; }
+    #splash.gone { opacity: 0; pointer-events: none; }
+    #splash img { width: 108px; height: 108px; border-radius: 26px; box-shadow: 0 10px 30px rgba(0,0,0,.35); }
+    #splash h1 { margin: 0; font: 600 22px/1.2 Georgia, serif; letter-spacing: .5px; }
+    #splash p { margin: 0; font-size: 13px; opacity: .75; }
+    .spin { width: 26px; height: 26px; border: 3px solid rgba(246,241,234,.25); border-top-color: var(--gold); border-radius: 50%; animation: s 0.9s linear infinite; }
+    @keyframes s { to { transform: rotate(360deg); } }
+    #help { position: fixed; left: 0; right: 0; bottom: 0; z-index: 6; background: #fff; border-radius: 18px 18px 0 0; padding: 18px 18px calc(18px + env(safe-area-inset-bottom));
+      box-shadow: 0 -8px 30px rgba(0,0,0,.25); transform: translateY(110%); transition: transform .3s; }
+    #help.show { transform: none; }
+    #help h2 { margin: 0 0 6px; font-size: 17px; color: var(--burg); }
+    #help p { margin: 0 0 12px; font-size: 13.5px; color: var(--muted); line-height: 1.45; }
+    .btn { display: block; width: 100%; padding: 13px; margin-top: 8px; border-radius: 12px; border: 0; font-size: 15px; font-weight: 600; text-align: center; text-decoration: none; cursor: pointer; }
+    .primary { background: var(--burg); color: #fff; }
+    .ghost { background: #F1EBE3; color: var(--ink); }
+    #offline { position: fixed; top: env(safe-area-inset-top); left: 50%; transform: translateX(-50%); z-index: 7; background: var(--ink); color: #fff; font-size: 13px;
+      padding: 8px 14px; border-radius: 0 0 10px 10px; display: none; }
+  </style>
+  <script src="config.js"></script>
+</head>
+<body>
+  <div id="splash">
+    <img src="icons/icon-192.png" alt="">
+    <h1>Raahe by Ekam</h1>
+    <div class="spin"></div>
+    <p id="splashMsg">Opening…</p>
+  </div>
+  <div id="offline">No internet - showing the last screen</div>
+  <div id="help" role="dialog" aria-labelledby="helpT">
+    <h2 id="helpT">Taking longer than usual</h2>
+    <p>If the app does not open, you are probably not signed in to Google on this phone, or signed in with a different Gmail. Sign in with the Gmail the owner added, then come back.</p>
+    <a class="btn primary" id="signin" href="#">Sign in to Google</a>
+    <a class="btn ghost" id="openBrowser" href="#" target="_blank" rel="noopener">Open in browser instead</a>
+    <button class="btn ghost" id="retry" type="button">Try again</button>
+    <button class="btn ghost" id="hideHelp" type="button">Keep waiting</button>
+  </div>
+  <script>
+  (function () {
+    var URL_ = window.RAAHE_APP_URL || '';
+    var splash = document.getElementById('splash'), help = document.getElementById('help');
+    var here = location.href.split('#')[0];
+    var opened = false, timer;
+    var ua = navigator.userAgent || '';
+    var isIOS = /iPad|iPhone|iPod/.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+
+    document.getElementById('signin').href = 'https://accounts.google.com/AccountChooser?continue=' + encodeURIComponent(here);
+    document.getElementById('openBrowser').href = URL_;
+    document.getElementById('retry').onclick = function () { location.reload(); };
+    document.getElementById('hideHelp').onclick = function () { help.classList.remove('show'); };
+
+    if (!/^https:\/\/script\.google\.com\/macros\/s\/.+\/exec/.test(URL_)) {
+      document.getElementById('splashMsg').textContent = 'Setup needed: put the app link in config.js';
+      document.querySelector('.spin').style.display = 'none';
+      return;
+    }
+    if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(function () {});
+
+    // iPhone / iPad: Safari blocks Google sign-in inside another site, so open the app directly.
+    // From the home-screen icon it still opens full screen with the Raahe icon.
+    if (isIOS) {
+      document.getElementById('splashMsg').textContent = 'Opening Raahe…';
+      setTimeout(function () { location.replace(URL_); }, 250);
+      return;
+    }
+
+    // Android app / desktop: show the app full screen inside this page
+    var f = document.createElement('iframe');
+    f.id = 'app';
+    f.title = 'Raahe by Ekam';
+    f.allow = 'camera; clipboard-write; fullscreen';
+    f.src = URL_;
+    document.body.appendChild(f);
+
+    window.addEventListener('message', function (e) {
+      if (!e.data || !e.data.raahe) return;      // only our app sends {raahe: ...}
+      opened = true; clearTimeout(timer);
+      splash.classList.add('gone'); help.classList.remove('show');
+    });
+    // the app normally answers within a few seconds; if not, offer help (the app may still be loading)
+    timer = setTimeout(function () { if (!opened) { splash.classList.add('gone'); help.classList.add('show'); } }, 15000);
+
+    var off = document.getElementById('offline');
+    function net() { off.style.display = navigator.onLine ? 'none' : 'block'; }
+    window.addEventListener('online', function () { net(); if (!opened) location.reload(); });
+    window.addEventListener('offline', net); net();
+  })();
+  </script>
+</body>
+</html>
